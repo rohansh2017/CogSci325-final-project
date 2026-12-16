@@ -1,0 +1,183 @@
+---
+title: "What Makes a Word Feel Concrete?"
+subtitle: "Word class and age of learning matter a lot more than how often a word is used"
+author: "Rohan Sharma"
+date: "December 2026"
+output:
+  pdf_document:
+    fig_caption: true
+geometry: margin=0.85in
+fontsize: 10pt
+---
+
+```{r setup, include=FALSE}
+library(tidyverse)
+library(readxl)
+library(knitr)
+
+opts_chunk$set(echo = FALSE, message = FALSE, warning = FALSE,
+               fig.width = 6.5, fig.align = "center")
+
+# colors from my presentation slides
+ink <- "#1B1B19"
+accent <- "#C2412D"
+grey <- "#C9C7C0"
+sub <- "#5E5C57"
+
+my_theme <- theme_minimal(base_size = 11) +
+  theme(panel.grid.minor = element_blank(),
+        panel.grid.major.y = element_blank(),
+        text = element_text(color = ink),
+        axis.text = element_text(color = sub))
+
+aoa <- read_excel("13428_2013_348_MOESM1_ESM.xlsx") |>
+  select(word = Word, aoa = Rating.Mean) |>
+  mutate(aoa = as.numeric(aoa))
+
+words <- read_tsv("Concreteness_ratings_Brysbaert_et_al_BRM.txt", na = c("", "#N/A")) |>
+  select(word = Word, bigram = Bigram, conc = Conc.M, freq = SUBTLEX, pos = Dom_Pos) |>
+  left_join(aoa, by = "word")
+
+main <- words |>
+  filter(bigram == 0, freq > 0, pos %in% c("Noun", "Verb", "Adjective", "Adverb")) |>
+  mutate(log_freq = log10(freq),
+         pos = factor(pos, levels = c("Noun", "Verb", "Adjective", "Adverb")))
+
+aoa_set <- main |>
+  filter(!is.na(aoa), pos != "Adverb") |>
+  mutate(pos = droplevels(pos))
+
+# percent of variance explained by a model
+r2 <- function(model) round(100 * summary(model)$r.squared)
+
+m_freq_pos <- lm(conc ~ log_freq + pos, data = aoa_set)
+m_all <- lm(conc ~ log_freq + pos + aoa, data = aoa_set)
+
+banana <- words$conc[words$word == "banana"]
+justice <- words$conc[words$word == "justice"]
+```
+
+You can touch a *banana* (rated `r sprintf("%.1f", banana)` out of 5 for concreteness) but not
+*justice* (`r sprintf("%.1f", justice)`). Concrete words are easier to picture and remember, so I
+wanted to know what makes a word concrete: **how often we use it, what kind of word it is, or when
+we learned it?** Word class and age of learning both matter. Frequency barely does once you account
+for them.
+
+# Where the Numbers Come From
+
+Brysbaert and colleagues (2014) had over 4,000 US Mechanical Turk workers rate
+`r format(nrow(words), big.mark = ",")` words and phrases from 1 (abstract, learned mostly through
+other words) to 5 (concrete, something you can see, touch or do). Each word's score is the average of
+about 28 raters. The same file gives each word's **frequency** in US movie and TV subtitles. **Age of
+acquisition** comes from a second online study (Kuperman and colleagues, 2012), where people typed
+the age they think they learned each word.
+
+I used the `r format(nrow(main), big.mark = ",")` single words that appear in the subtitles and are
+mostly nouns, verbs, adjectives or adverbs. The age study only rated base forms of nouns, verbs and
+adjectives, so comparisons with age use `r format(nrow(aoa_set), big.mark = ",")` of them.
+
+# The Kind of Word Matters
+
+```{r by-class, fig.height=2.3, fig.cap="Concreteness by word class. The thick bar covers the middle half of the words in each class, the thin line covers the middle 80 percent, and the black tick is the median."}
+class_summary <- main |>
+  group_by(pos) |>
+  summarise(p10 = quantile(conc, 0.1), q1 = quantile(conc, 0.25), med = median(conc),
+            q3 = quantile(conc, 0.75), p90 = quantile(conc, 0.9)) |>
+  mutate(label = factor(paste0(pos, "s"), levels = c("Adverbs", "Adjectives", "Verbs", "Nouns")))
+
+ggplot(class_summary, aes(y = label, color = pos == "Noun")) +
+  geom_linerange(aes(xmin = p10, xmax = p90), linewidth = 0.8) +
+  geom_linerange(aes(xmin = q1, xmax = q3), linewidth = 7) +
+  geom_point(aes(x = med), shape = "|", size = 7, color = ink) +
+  scale_color_manual(values = c(grey, accent), guide = "none") +
+  scale_x_continuous(limits = c(1, 5), labels = c("1 abstract", "2", "3", "4", "5 concrete")) +
+  labs(x = NULL, y = NULL) +
+  my_theme
+```
+
+Nouns are far more concrete than verbs, adjectives and adverbs. Word class alone explains about
+`r r2(lm(conc ~ pos, data = main))`% of the differences between words. Frequency alone explains about
+`r r2(lm(conc ~ log_freq, data = main))`%.
+
+# Frequency Is Mostly Standing In for Age
+
+Frequent words look slightly more concrete, but they're also learned earlier, and kids' first words
+tend to be things they can see and hold. Figure 2 compares words learned at about the same age.
+
+```{r heat, fig.height=2.8, fig.cap="Average concreteness by age of learning and frequency, for nouns, verbs and adjectives. Cells with fewer than 30 words are left blank."}
+aoa_set |>
+  mutate(age = cut(aoa, c(0, 6, 8, 10, 12, 14, 26),
+                   labels = c("6 or under", "6 to 8", "8 to 10", "10 to 12", "12 to 14", "over 14")),
+         count = cut(freq, c(0, 10, 100, 1000, Inf),
+                     labels = c("1 to 10", "11 to 100", "101 to 1,000", "over 1,000"))) |>
+  group_by(age, count) |>
+  summarise(conc = mean(conc), n = n(), .groups = "drop") |>
+  filter(n >= 30) |>
+  ggplot(aes(x = count, y = fct_rev(age), fill = conc)) +
+  geom_tile(color = "white", linewidth = 1) +
+  geom_text(aes(label = sprintf("%.1f", conc), color = conc > 3.5), size = 3.2) +
+  scale_fill_gradient(low = "#EEEDE9", high = accent, guide = "none") +
+  scale_color_manual(values = c(ink, "white"), guide = "none") +
+  labs(x = "Times the word appears in the subtitles", y = "Age learned (years)") +
+  my_theme +
+  theme(panel.grid = element_blank())
+```
+
+Words learned later are less concrete in almost every column. More frequent words, read across a
+row, are about the same or a bit less concrete.
+
+In a regression within word class, a word ten times more frequent is rated
+`r sprintf("%.2f", coef(m_freq_pos)["log_freq"])` points *higher*. Holding age of learning constant
+too, it's rated `r sprintf("%.2f", abs(coef(m_all)["log_freq"]))` points *lower*. Figure 3 shows the
+same flip in each class.
+
+```{r slopes, fig.height=2.2, fig.cap="How much the concreteness rating changes when a word is ten times more frequent, before and after comparing words learned at the same age."}
+slopes <- aoa_set |>
+  group_by(pos) |>
+  summarise(before = coef(lm(conc ~ log_freq))[2],
+            after = coef(lm(conc ~ log_freq + aoa))[2]) |>
+  mutate(label = factor(paste0(pos, "s"), levels = c("Adjectives", "Verbs", "Nouns")))
+
+ggplot(slopes, aes(y = label)) +
+  geom_vline(xintercept = 0, color = sub, linewidth = 0.4) +
+  geom_segment(aes(x = before, xend = after, yend = label), color = grey,
+               arrow = arrow(length = unit(2, "mm"), type = "closed")) +
+  geom_point(aes(x = before, color = "Frequency alone"), size = 3) +
+  geom_point(aes(x = after, color = "Same age of learning"), size = 3) +
+  scale_color_manual(values = c(grey, accent), name = NULL) +
+  labs(x = "Rating points per tenfold increase in frequency", y = NULL) +
+  my_theme +
+  theme(legend.position = "top")
+```
+
+# Takeaways
+
+```{r table}
+models <- list(lm(conc ~ log_freq, data = aoa_set), lm(conc ~ aoa, data = aoa_set),
+               lm(conc ~ pos, data = aoa_set), m_freq_pos, m_all)
+
+tibble(`What we know about the word` = c("Frequency", "Age of learning", "Word class",
+                                         "Word class and frequency",
+                                         "Word class, frequency and age"),
+       `Share of differences explained` = paste0(map_dbl(models, r2), "%")) |>
+  kable(align = "lr",
+        caption = paste("Every row uses the same", format(nrow(aoa_set), big.mark = ","),
+                        "nouns, verbs and adjectives, so word class explains a bit less here than in the first section."))
+```
+
+Concrete words tend to be nouns we learn young. Frequency adds little on top of that.
+
+This is correlational, so I can't say early learning *makes* words concrete. It could be the reverse:
+concrete things may just be easier for kids to learn. The ages are adults' memories, the raters were
+US online workers, and about two thirds of the variation is still unexplained.
+
+# Data and Sources
+
+Brysbaert, M., Warriner, A. B., & Kuperman, V. (2014). Concreteness ratings for 40 thousand
+generally known English word lemmas. *Behavior Research Methods, 46*, 904--911.
+<https://doi.org/10.3758/s13428-013-0403-5>. Data: <https://github.com/ArtsEngine/concreteness>
+
+Kuperman, V., Stadthagen-Gonzalez, H., & Brysbaert, M. (2012). Age-of-acquisition ratings for
+30,000 English words. *Behavior Research Methods, 44*, 978--990.
+<https://doi.org/10.3758/s13428-012-0210-4>. Data: supplementary file in the 2013 erratum,
+<https://doi.org/10.3758/s13428-013-0348-8>
