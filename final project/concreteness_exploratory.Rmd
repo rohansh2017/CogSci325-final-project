@@ -1,0 +1,360 @@
+---
+title: "Concreteness Project - Exploratory Analysis"
+author: "Rohan Sharma"
+date: "12-16-2026"
+output: html_notebook
+---
+
+```{r}
+#| label: setup
+#| message: false
+library(tidyverse)
+library(readxl)
+```
+
+# The Data
+
+The main dataset is the concreteness ratings from Brysbaert, Warriner & Kuperman (2014). Mechanical
+Turk workers living in the US rated about 40,000 English words and two-word phrases from 1
+(abstract) to 5 (concrete). The file also has each word's frequency in the SUBTLEX-US corpus (film
+and TV subtitles) and its most common part of speech.
+
+The second dataset is the age of acquisition (AoA) ratings from Kuperman, Stadthagen-Gonzalez &
+Brysbaert (2012). Mechanical Turk workers typed the age they thought they learned each word.
+
+```{r load-data}
+conc_raw <- read_tsv("Concreteness_ratings_Brysbaert_et_al_BRM.txt",
+                     na = c("", "#N/A"))
+aoa_raw <- read_excel("13428_2013_348_MOESM1_ESM.xlsx")
+
+glimpse(conc_raw)
+glimpse(aoa_raw)
+```
+
+Rating.Mean in the AoA file came in as text. Some values are the string "NA", so I convert it to a
+number (the NAs become real missing values).
+
+```{r clean-data}
+aoa <- aoa_raw |>
+  select(word = Word, aoa = Rating.Mean) |>
+  mutate(aoa = as.numeric(aoa))
+
+sum(duplicated(aoa$word))
+
+words <- conc_raw |>
+  select(word = Word, bigram = Bigram, conc = Conc.M, conc_sd = Conc.SD,
+         n_raters = Total, freq = SUBTLEX, pos = Dom_Pos) |>
+  left_join(aoa, by = "word")
+
+nrow(conc_raw)
+nrow(words)
+```
+
+No duplicate words in the AoA file, so the join keeps the same number of rows. Each row is one word,
+and the ratings are already averaged across raters, so everything here compares words, not people.
+
+# Missing Data
+
+```{r missing}
+nrow(words)
+sum(words$bigram == 1)
+sum(words$freq == 0)
+sum(is.na(words$pos))
+sum(is.na(words$aoa))
+```
+
+A lot of words have no part of speech. I checked if those are the same words that never show up in
+the subtitles:
+
+```{r missing-overlap}
+words |>
+  filter(is.na(pos)) |>
+  summarise(n = n(), freq_zero = sum(freq == 0), phrases = sum(bigram == 1))
+```
+
+They mostly are. All of the phrases have no part of speech too.
+
+For the main analysis I keep single words that appear at least once in the subtitles (since log(0)
+is undefined) and that are one of the four big word classes. Before dropping anything I compared what
+I keep against what I drop:
+
+```{r analysis-set}
+words <- words |>
+  mutate(group = case_when(bigram == 1 ~ "phrase",
+                           freq > 0 & pos %in% c("Noun", "Verb", "Adjective", "Adverb") ~ "kept",
+                           TRUE ~ "other dropped word"))
+
+words |>
+  group_by(group) |>
+  summarise(n = n(), mean_conc = mean(conc), sd_conc = sd(conc))
+
+main <- words |>
+  filter(group == "kept") |>
+  mutate(log_freq = log10(freq),
+         pos = factor(pos, levels = c("Noun", "Verb", "Adjective", "Adverb")))
+nrow(main)
+```
+
+The phrases are a lot more concrete than the words I keep (3.93 vs 3.09), so whatever I find only
+applies to common single words.
+
+## Which words have an AoA rating
+
+```{r aoa-coverage}
+main |>
+  group_by(pos) |>
+  summarise(n = n(), with_aoa = sum(!is.na(aoa)), share = mean(!is.na(aoa)))
+```
+
+Only about half the verbs matched, which I first thought was a mistake in my join. Looking at some of
+the verbs that didn't match:
+
+```{r unmatched-verbs}
+set.seed(325)
+main |>
+  filter(pos == "Verb", is.na(aoa)) |>
+  slice_sample(n = 12) |>
+  pull(word)
+```
+
+They're almost all inflected forms (-ing, -ed, wrote). The AoA paper says they only rated base forms
+that are mostly used as nouns, verbs or adjectives, so it isn't a bug. Adverbs were barely included.
+So anything that uses AoA only uses nouns, verbs and adjectives that have a rating.
+
+```{r aoa-set}
+aoa_set <- main |>
+  filter(!is.na(aoa), pos != "Adverb") |>
+  mutate(pos = droplevels(pos))
+nrow(aoa_set)
+```
+
+# Each Variable on Its Own
+
+```{r summary-stats}
+main |>
+  select(conc, conc_sd, n_raters, freq, log_freq, aoa) |>
+  pivot_longer(everything(), names_to = "variable") |>
+  group_by(variable) |>
+  summarise(n = sum(!is.na(value)),
+            mean = mean(value, na.rm = TRUE),
+            sd = sd(value, na.rm = TRUE),
+            median = median(value, na.rm = TRUE),
+            min = min(value, na.rm = TRUE),
+            max = max(value, na.rm = TRUE))
+
+count(main, pos)
+```
+
+```{r histograms}
+#| fig.width: 8
+#| fig.height: 6
+main |>
+  select(conc, conc_sd, log_freq, aoa) |>
+  pivot_longer(everything(), names_to = "variable") |>
+  drop_na() |>
+  ggplot(aes(x = value)) +
+  geom_histogram(bins = 40, fill = "#C9C7C0") +
+  facet_wrap(~ variable, scales = "free") +
+  labs(x = "", y = "Number of words") +
+  theme_bw()
+```
+
+Concreteness isn't normal. There's a big pile of words around 2 and another one right at 5. AoA looks
+close to normal, centered around 10 years old. Rater SD is skewed left, so most words have a fair
+amount of disagreement.
+
+Raw frequency is extremely skewed, which is why I use log10 everywhere:
+
+```{r raw-frequency}
+ggplot(main, aes(x = freq)) +
+  geom_histogram(bins = 60, fill = "#C9C7C0") +
+  labs(x = "Count in subtitles", y = "Number of words") +
+  theme_bw()
+
+main |>
+  arrange(desc(freq)) |>
+  select(word, freq, conc) |>
+  head(8)
+```
+
+The number of raters per word is mostly around 28, but a few words have thousands:
+
+```{r most-raters}
+main |>
+  arrange(desc(n_raters)) |>
+  select(word, n_raters, conc) |>
+  head(10)
+```
+
+These are the calibrator words from the paper (shirt, infinity, gas, grasshopper, ...). They were at
+the start of every list, so every rater rated them.
+
+# Relationships Between Variables
+
+## Frequency and concreteness
+
+First try, with raw frequency:
+
+```{r freq-raw-scatter}
+ggplot(main, aes(x = freq, y = conc)) +
+  geom_point(alpha = 0.1) +
+  labs(x = "Count in subtitles", y = "Concreteness") +
+  theme_bw()
+```
+
+This doesn't work, everything is squished against zero. With log frequency and binned counts instead
+of 28,000 points:
+
+```{r freq-log}
+ggplot(main, aes(x = log_freq, y = conc)) +
+  geom_bin_2d(bins = 40) +
+  geom_smooth(color = "#C2412D", se = FALSE) +
+  scale_fill_gradient(low = "#EEEDE9", high = "#1B1B19") +
+  labs(x = "Frequency (log10 count)", y = "Concreteness", fill = "Words") +
+  theme_bw()
+```
+
+There's a small upward trend until about 1,000 occurrences, then it goes back down for the most
+common words. The spread is huge everywhere, so frequency on its own doesn't say much.
+
+## Word class and concreteness
+
+```{r pos-boxplot}
+ggplot(main, aes(x = pos, y = conc)) +
+  geom_boxplot(fill = "#C9C7C0", outlier.alpha = 0.1) +
+  labs(x = "", y = "Concreteness") +
+  theme_bw()
+```
+
+```{r pos-density}
+#| fig.height: 6
+ggplot(main, aes(x = conc)) +
+  geom_density(fill = "#C9C7C0", color = NA) +
+  facet_wrap(~ pos, ncol = 1) +
+  labs(x = "Concreteness", y = "Density") +
+  theme_bw()
+```
+
+Word class splits the words up much more than frequency did. Nouns have a big bump near 5, and the
+other classes almost never get up there. Adverbs are almost all on the abstract side.
+
+## Frequency within each word class
+
+```{r freq-by-pos}
+ggplot(main, aes(x = log_freq, y = conc)) +
+  geom_point(alpha = 0.05, size = 0.6) +
+  geom_smooth(method = "lm", formula = y ~ x, color = "#C2412D", se = FALSE) +
+  facet_wrap(~ pos) +
+  labs(x = "Frequency (log10 count)", y = "Concreteness") +
+  theme_bw()
+```
+
+Most of the frequency trend comes from nouns. For adjectives and adverbs the line is almost flat.
+
+## Adding age of acquisition
+
+Common words are usually learned earlier, so I expected frequency and AoA to be correlated:
+
+```{r correlations}
+aoa_set |>
+  select(conc, log_freq, aoa) |>
+  cor(method = "spearman") |>
+  round(2)
+```
+
+They are (-0.52). AoA is also more strongly related to concreteness than frequency is. To see both
+at once I binned words by AoA and frequency and took the mean concreteness in each cell:
+
+```{r aoa-freq-tiles}
+aoa_set |>
+  mutate(aoa_bin = cut(aoa, c(0, 6, 8, 10, 12, 14, 26)),
+         freq_bin = cut(freq, c(0, 10, 100, 1000, Inf),
+                        labels = c("1-10", "11-100", "101-1000", "over 1000"))) |>
+  group_by(aoa_bin, freq_bin) |>
+  summarise(mean_conc = mean(conc), n = n(), .groups = "drop") |>
+  filter(n >= 30) |>
+  ggplot(aes(x = freq_bin, y = aoa_bin, fill = mean_conc)) +
+  geom_tile() +
+  geom_text(aes(label = round(mean_conc, 1))) +
+  scale_fill_gradient(low = "#EEEDE9", high = "#C2412D") +
+  labs(x = "Count in subtitles", y = "Age of acquisition (years)",
+       fill = "Mean\nconcreteness") +
+  theme_bw()
+```
+
+Going up a column (same frequency, learned later) concreteness drops a lot, from around 4.3 to under
+3. Going across a row (same AoA, more frequent) it barely changes, and in some rows it goes down. So
+it looks like the frequency effect might really be an AoA effect.
+
+## Rater disagreement
+
+```{r disagreement}
+ggplot(main, aes(x = conc, y = conc_sd)) +
+  geom_bin_2d(bins = 40) +
+  geom_smooth(color = "#C2412D", se = FALSE) +
+  scale_fill_gradient(low = "#EEEDE9", high = "#1B1B19") +
+  labs(x = "Mean concreteness", y = "SD across raters", fill = "Words") +
+  theme_bw()
+```
+
+Raters disagree the most about words in the middle of the scale, so a word with a mean of 3 might
+really be people splitting between 1 and 5. I thought about making this my main question, but part
+of it just comes from the scale: if the mean is close to 1 or 5, the SD has to be small. I'm keeping
+it as a caveat instead.
+
+# Models
+
+All of these use the same `r nrow(aoa_set)` words so the R² values can be compared.
+
+```{r models}
+m_freq <- lm(conc ~ log_freq, data = aoa_set)
+m_pos <- lm(conc ~ pos, data = aoa_set)
+m_aoa <- lm(conc ~ aoa, data = aoa_set)
+m_freq_pos <- lm(conc ~ log_freq + pos, data = aoa_set)
+m_all <- lm(conc ~ log_freq + pos + aoa, data = aoa_set)
+
+tibble(model = c("frequency", "word class", "AoA", "frequency + class",
+                 "frequency + class + AoA"),
+       r_squared = c(summary(m_freq)$r.squared, summary(m_pos)$r.squared,
+                     summary(m_aoa)$r.squared, summary(m_freq_pos)$r.squared,
+                     summary(m_all)$r.squared))
+```
+
+```{r coefficients}
+summary(m_freq_pos)
+summary(m_all)
+```
+
+The frequency coefficient goes from +0.19 to -0.05 when AoA is added. I wanted to make sure this
+wasn't just one word class doing it, so I ran it separately for each class:
+
+```{r by-class}
+aoa_set |>
+  group_by(pos) |>
+  summarise(n = n(),
+            freq_only = coef(lm(conc ~ log_freq))[2],
+            freq_with_aoa = coef(lm(conc ~ log_freq + aoa))[2])
+```
+
+It drops in all three. With 23,000 words basically everything is significant, so I'm going by the
+size of the effects and R² instead of p-values.
+
+```{r residuals}
+tibble(fitted = fitted(m_all), residual = resid(m_all)) |>
+  ggplot(aes(x = fitted, y = residual)) +
+  geom_bin_2d(bins = 40) +
+  geom_hline(yintercept = 0, color = "#C2412D") +
+  scale_fill_gradient(low = "#EEEDE9", high = "#1B1B19") +
+  labs(x = "Fitted value", y = "Residual", fill = "Words") +
+  theme_bw()
+```
+
+The residuals have stripes because the ratings can't go below 1 or above 5, so the linear model is
+only a rough summary. Two thirds of the variation is still unexplained.
+
+# For the Final Article
+
+1. Word class predicts concreteness much better than frequency does.
+2. The small frequency effect mostly goes away (and flips) once AoA is included.
+3. Limits: it's correlational, the raters are US online workers, it only covers common single words,
+   and most of the variation is unexplained.
