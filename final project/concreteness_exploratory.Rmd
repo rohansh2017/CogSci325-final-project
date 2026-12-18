@@ -304,7 +304,7 @@ it as a caveat instead.
 
 # Models
 
-All of these use the same `r nrow(aoa_set)` words so the R² values can be compared.
+All of these use the same words (`aoa_set`, 23,047 words) so the R² values can be compared.
 
 ```{r models}
 m_freq <- lm(conc ~ log_freq, data = aoa_set)
