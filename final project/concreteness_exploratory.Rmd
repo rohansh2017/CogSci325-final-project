@@ -31,8 +31,8 @@ glimpse(conc_raw)
 glimpse(aoa_raw)
 ```
 
-Rating.Mean in the AoA file came in as text. Some values are the string "NA", so I convert it to a
-number (the NAs become real missing values).
+Some values are the string "NA", so I convert it to a
+number.
 
 ```{r clean-data}
 aoa <- aoa_raw |>
@@ -49,10 +49,6 @@ words <- conc_raw |>
 nrow(conc_raw)
 nrow(words)
 ```
-
-No duplicate words in the AoA file, so the join keeps the same number of rows. Each row is one word,
-and the ratings are already averaged across raters, so everything here compares words, not people.
-
 # Missing Data
 
 ```{r missing}
