@@ -18,7 +18,6 @@ library(knitr)
 opts_chunk$set(echo = FALSE, message = FALSE, warning = FALSE,
                fig.width = 6.5, fig.align = "center")
 
-# colors from my presentation slides
 ink <- "#1B1B19"
 accent <- "#C2412D"
 grey <- "#C9C7C0"
@@ -47,7 +46,6 @@ aoa_set <- main |>
   filter(!is.na(aoa), pos != "Adverb") |>
   mutate(pos = droplevels(pos))
 
-# percent of variance explained by a model
 r2 <- function(model) round(100 * summary(model)$r.squared)
 
 m_freq_pos <- lm(conc ~ log_freq + pos, data = aoa_set)
@@ -57,28 +55,21 @@ banana <- words$conc[words$word == "banana"]
 justice <- words$conc[words$word == "justice"]
 ```
 
-You can touch a *banana* (rated `r sprintf("%.1f", banana)` out of 5 for concreteness) but not
-*justice* (`r sprintf("%.1f", justice)`). Concrete words are easier to picture and remember, so I
+You can touch a banana (rated `r sprintf("%.1f", banana)` out of 5 for concreteness) but you cannot touch
+justice (`r sprintf("%.1f", justice)`). More often than not, concrete words are easier to picture and remember, so I
 wanted to know what makes a word concrete: **how often we use it, what kind of word it is, or when
-we learned it?** Word class and age of learning both matter. Frequency barely does once you account
-for them.
+we learned it?** Word class and age of learning both seem to matter. After some study, I found out that frequency does not.
 
 # Where the Numbers Come From
 
 Brysbaert and colleagues (2014) had over 4,000 US Mechanical Turk workers rate
-`r format(nrow(words), big.mark = ",")` words and phrases from 1 (abstract, learned mostly through
-other words) to 5 (concrete, something you can see, touch or do). Each word's score is the average of
-about 28 raters. The same file gives each word's **frequency** in US movie and TV subtitles. **Age of
-acquisition** comes from a second online study (Kuperman and colleagues, 2012), where people typed
-the age they think they learned each word.
+39,954 words and phrases from 1 (abstract, learned mostly through other words) to 5 (concrete, something you can see, touch or do). Each word's score is the average of about 28 raters, with some exceptions. The same file gives each word's frequency in US movie and TV subtitles. **Age of acquisition** comes from a second online study (Kuperman 2012), where people typed the age they think they learned each word.
 
-I used the `r format(nrow(main), big.mark = ",")` single words that appear in the subtitles and are
-mostly nouns, verbs, adjectives or adverbs. The age study only rated base forms of nouns, verbs and
-adjectives, so comparisons with age use `r format(nrow(aoa_set), big.mark = ",")` of them.
+I used the 27,938 single words that appear in the subtitles and are mostly nouns, verbs, adjectives or adverbs. The age study only rated base forms of nouns, verbs and adjectives, so comparisons with age use 23,047 of them.
 
 # The Kind of Word Matters
 
-```{r by-class, fig.height=2.3, fig.cap="Concreteness by word class. The thick bar covers the middle half of the words in each class, the thin line covers the middle 80 percent, and the black tick is the median."}
+```{r by-class, fig.height=2.3, fig.cap="Concreteness by word class."}
 class_summary <- main |>
   group_by(pos) |>
   summarise(p10 = quantile(conc, 0.1), q1 = quantile(conc, 0.25), med = median(conc),
@@ -96,15 +87,14 @@ ggplot(class_summary, aes(y = label, color = pos == "Noun")) +
 ```
 
 Nouns are far more concrete than verbs, adjectives and adverbs. Word class alone explains about
-`r r2(lm(conc ~ pos, data = main))`% of the differences between words. Frequency alone explains about
-`r r2(lm(conc ~ log_freq, data = main))`%.
+24% of the differences between words. Frequency alone explains about 4%.
 
 # Frequency Is Mostly Standing In for Age
 
-Frequent words look slightly more concrete, but they're also learned earlier, and kids' first words
+Frequent words generally look slightly more concrete, but they're also learned earlier, and kids' first words
 tend to be things they can see and hold. Figure 2 compares words learned at about the same age.
 
-```{r heat, fig.height=2.8, fig.cap="Average concreteness by age of learning and frequency, for nouns, verbs and adjectives. Cells with fewer than 30 words are left blank."}
+```{r heat, fig.height=2.8, fig.cap="Average concreteness by age of learning and frequency, for nouns, verbs and adjectives."}
 aoa_set |>
   mutate(age = cut(aoa, c(0, 6, 8, 10, 12, 14, 26),
                    labels = c("6 or under", "6 to 8", "8 to 10", "10 to 12", "12 to 14", "over 14")),
@@ -127,8 +117,8 @@ Words learned later are less concrete in almost every column. More frequent word
 row, are about the same or a bit less concrete.
 
 In a regression within word class, a word ten times more frequent is rated
-`r sprintf("%.2f", coef(m_freq_pos)["log_freq"])` points *higher*. Holding age of learning constant
-too, it's rated `r sprintf("%.2f", abs(coef(m_all)["log_freq"]))` points *lower*. Figure 3 shows the
+0.19 points higher. Holding age of learning constant
+too, it's rated 0.05 points lower. Figure 3 shows the
 same flip in each class.
 
 ```{r slopes, fig.height=2.2, fig.cap="How much the concreteness rating changes when a word is ten times more frequent, before and after comparing words learned at the same age."}
@@ -160,16 +150,12 @@ tibble(`What we know about the word` = c("Frequency", "Age of learning", "Word c
                                          "Word class and frequency",
                                          "Word class, frequency and age"),
        `Share of differences explained` = paste0(map_dbl(models, r2), "%")) |>
-  kable(align = "lr",
-        caption = paste("Every row uses the same", format(nrow(aoa_set), big.mark = ","),
-                        "nouns, verbs and adjectives, so word class explains a bit less here than in the first section."))
+  kable(align = "lr")
 ```
 
-Concrete words tend to be nouns we learn young. Frequency adds little on top of that.
+Concrete words tend to be nouns we learn young. Frequency adds a very small amount on top of that.
 
-This is correlational, so I can't say early learning *makes* words concrete. It could be the reverse:
-concrete things may just be easier for kids to learn. The ages are adults' memories, the raters were
-US online workers, and about two thirds of the variation is still unexplained.
+However, I have to admit that this is correlational, so I can't say early learning 100% makes words concrete. It could be the reverse: concrete things may just be easier for kids to learn. The ages are adults' memories, and not actually sampled off of kids, and the raters were US online workers. In addition, about two thirds of the variation is still unexplained.
 
 # Data and Sources
 

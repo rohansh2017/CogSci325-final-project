@@ -25,17 +25,18 @@ Brysbaert (2012). Mechanical Turk workers typed the age they thought they learne
 ```{r load-data}
 conc_raw <- read_tsv("Concreteness_ratings_Brysbaert_et_al_BRM.txt",
                      na = c("", "#N/A"))
-aoa_raw <- read_excel("13428_2013_348_MOESM1_ESM.xlsx", na = c("", "NA"))
+aoa_raw <- read_excel("13428_2013_348_MOESM1_ESM.xlsx")
 
 glimpse(conc_raw)
 glimpse(aoa_raw)
 ```
 
-Missing AoA ratings are written as the string "NA", so I tell `read_excel` to treat those as missing.
+Some AoA ratings are the string "NA", so I convert the column to a number.
 
 ```{r clean-data}
 aoa <- aoa_raw |>
-  select(word = Word, aoa = Rating.Mean)
+  select(word = Word, aoa = Rating.Mean) |>
+  mutate(aoa = as.numeric(aoa))
 
 sum(duplicated(aoa$word))
 
@@ -288,8 +289,7 @@ ggplot(main, aes(x = conc, y = conc_sd)) +
 
 Raters disagree the most about words in the middle of the scale, so a word with a mean of 3 might
 really be people splitting between 1 and 5. I thought about making this my main question, but part
-of it just comes from the scale: if the mean is close to 1 or 5, the SD has to be small. I'm keeping
-it as a caveat instead.
+of it just comes from the scale: if the mean is close to 1 or 5, the SD has to be small.
 
 # Models
 
