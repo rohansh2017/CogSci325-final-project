@@ -58,7 +58,7 @@ justice <- words$conc[words$word == "justice"]
 You can touch a banana (rated `r sprintf("%.1f", banana)` out of 5 for concreteness) but you cannot touch
 justice (`r sprintf("%.1f", justice)`). More often than not, concrete words are easier to picture and remember, so I
 wanted to know what makes a word concrete: **how often we use it, what kind of word it is, or when
-we learned it?** Word class and age of learning both seem to matter. After some study, I found out that frequency does not.
+we learned it?** Word class and age of learning both seem to matter. After some study, I found out that frequency barely does.
 
 # Where the Numbers Come From
 
@@ -150,12 +150,13 @@ tibble(`What we know about the word` = c("Frequency", "Age of learning", "Word c
                                          "Word class and frequency",
                                          "Word class, frequency and age"),
        `Share of differences explained` = paste0(map_dbl(models, r2), "%")) |>
-  kable(align = "lr")
+  kable(align = "lr",
+        caption = "Every row uses the same 23,047 nouns, verbs and adjectives, so word class explains a bit less here than in the first section.")
 ```
 
 Concrete words tend to be nouns we learn young. Frequency adds a very small amount on top of that.
 
-However, I have to admit that this is correlational, so I can't say early learning 100% makes words concrete. It could be the reverse: concrete things may just be easier for kids to learn. The ages are adults' memories, and not actually sampled off of kids, and the raters were US online workers. In addition, about two thirds of the variation is still unexplained.
+However, I have to admit that this is correlational, so I can't say early learning makes words concrete. It could be the reverse: concrete things may just be easier for kids to learn. The ages are adults' memories, and not actually sampled off of kids, and the raters were US online workers. In addition, about two thirds of the variation is still unexplained.
 
 # Data and Sources
 

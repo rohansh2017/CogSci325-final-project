@@ -25,18 +25,17 @@ Brysbaert (2012). Mechanical Turk workers typed the age they thought they learne
 ```{r load-data}
 conc_raw <- read_tsv("Concreteness_ratings_Brysbaert_et_al_BRM.txt",
                      na = c("", "#N/A"))
-aoa_raw <- read_excel("13428_2013_348_MOESM1_ESM.xlsx")
+aoa_raw <- read_excel("13428_2013_348_MOESM1_ESM.xlsx", na = c("", "NA"))
 
 glimpse(conc_raw)
 glimpse(aoa_raw)
 ```
 
-Some AoA ratings are the string "NA", so I convert the column to a number.
+Missing AoA ratings are written as the string "NA", so I tell `read_excel` to treat those as missing.
 
 ```{r clean-data}
 aoa <- aoa_raw |>
-  select(word = Word, aoa = Rating.Mean) |>
-  mutate(aoa = as.numeric(aoa))
+  select(word = Word, aoa = Rating.Mean)
 
 sum(duplicated(aoa$word))
 
