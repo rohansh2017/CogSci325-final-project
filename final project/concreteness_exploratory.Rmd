@@ -25,19 +25,17 @@ Brysbaert (2012). Mechanical Turk workers typed the age they thought they learne
 ```{r load-data}
 conc_raw <- read_tsv("Concreteness_ratings_Brysbaert_et_al_BRM.txt",
                      na = c("", "#N/A"))
-aoa_raw <- read_excel("13428_2013_348_MOESM1_ESM.xlsx")
+aoa_raw <- read_excel("13428_2013_348_MOESM1_ESM.xlsx", na = c("", "NA"))
 
 glimpse(conc_raw)
 glimpse(aoa_raw)
 ```
 
-Some values are the string "NA", so I convert it to a
-number.
+Missing AoA ratings are written as the string "NA", so I tell `read_excel` to treat those as missing.
 
 ```{r clean-data}
 aoa <- aoa_raw |>
-  select(word = Word, aoa = Rating.Mean) |>
-  mutate(aoa = as.numeric(aoa))
+  select(word = Word, aoa = Rating.Mean)
 
 sum(duplicated(aoa$word))
 
@@ -70,9 +68,7 @@ words |>
 
 They mostly are. All of the phrases have no part of speech too.
 
-For the main analysis I keep single words that appear at least once in the subtitles (since log(0)
-is undefined) and that are one of the four big word classes. Before dropping anything I compared what
-I keep against what I drop:
+For the main analysis I keep single words that appear at least once in the subtitles and that are one of the four big word classes. Before dropping anything I compared what I keep against what I drop:
 
 ```{r analysis-set}
 words <- words |>
@@ -113,8 +109,7 @@ main |>
   pull(word)
 ```
 
-They're almost all inflected forms (-ing, -ed, wrote). The AoA paper says they only rated base forms
-that are mostly used as nouns, verbs or adjectives, so it isn't a bug. Adverbs were barely included.
+They're almost all inflected forms (-ing, -ed, wrote). Adverbs were barely included.
 So anything that uses AoA only uses nouns, verbs and adjectives that have a rating.
 
 ```{r aoa-set}
@@ -158,8 +153,6 @@ main |>
 Concreteness isn't normal. There's a big pile of words around 2 and another one right at 5. AoA looks
 close to normal, centered around 10 years old. Rater SD is skewed left, so most words have a fair
 amount of disagreement.
-
-Raw frequency is extremely skewed, which is why I use log10 everywhere:
 
 ```{r raw-frequency}
 ggplot(main, aes(x = freq)) +
